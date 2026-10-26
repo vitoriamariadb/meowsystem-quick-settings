@@ -1,0 +1,20 @@
+[Desktop Entry]
+Name=Ajustes rápidos
+Name[pt_BR]=Ajustes rápidos
+Name[pt]=Ajustes rápidos
+Name[en]=Quick Settings
+Name[fr]=Réglages rapides
+Comment=Wi-Fi, Bluetooth, volume, brilho e mais num lugar só, vestido pelo MeowSystem
+Comment[en]=Wi-Fi, Bluetooth, volume, brightness and more in one place, like the macOS Control Center
+Comment[pt_BR]=Wi-Fi, Bluetooth, volume, brilho e mais num lugar só, vestido pelo MeowSystem
+Comment[fr]=Wi-Fi, Bluetooth, volume, luminosité et plus au même endroit, comme le Centre de contrôle de macOS
+Type=Application
+Exec=@bindir@/meowsystem-quick-settings
+Terminal=false
+Categories=COSMIC;
+Keywords=COSMIC;Applet;Settings;Control;Quick;Ajustes;Configurações;MeowSystem;
+Icon=io.github.meowsystem.AjustesRapidos
+NoDisplay=true
+X-CosmicApplet=true
+X-NotificationsApplet=true
+X-HostWaylandDisplay=true
