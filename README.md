@@ -1,4 +1,13 @@
-# Configurações rápidas para o painel do COSMIC
+# Ajustes rápidos para o painel do COSMIC
+
+Fork do [cosmic-ext-applet-quick-settings](https://github.com/DrakRosmann/cosmic-ext-applet-quick-settings),
+de DrakRosmann, feito para o [MeowSystem](https://github.com/vitoriamariadb/MeowSystem):
+id `io.github.meowsystem.AjustesRapidos`, binário `meowsystem-quick-settings`. O que
+mudou em relação ao upstream: uma página de ajustes em seções, com cada item da barra e
+do popup ligável; a escolha de quais blocos ligados aparecem na barra; a extensão de tema
+(cores e ícones de um theme pack por cima do tema do COSMIC); ícones resolvidos pelo tema
+de ícones em uso. Como o MeowSystem o instala e veste: [INTEGRACAO.md](INTEGRACAO.md).
+A licença é a do upstream (GPL-3.0, em `LICENSE`).
 
 Applet no estilo das configurações rápidas do Android 17, do GNOME e do Windows e da
 Central de Controle do macOS e do iOS.
@@ -95,12 +104,36 @@ juntos ou mais afastados, para telas grandes: Pequeno (como antes), Médio ou Gr
 popup não muda.
 O botão de desfazer no topo restaura o padrão. A escolha fica salva na configuração do COSMIC.
 
+A mesma página, abaixo dos blocos, tem três seções:
+
+- **Barra do painel**: cada item da barra (blocos ativos, câmera e microfone em uso,
+  notificações novas, rede, volume, bateria dos periféricos, bateria e a porcentagem dela)
+  liga e desliga; com os blocos ativos ligados, os chips escolhem quais blocos, quando
+  ligados, põem o ícone na barra; e o espaço entre os ícones.
+- **Janela**: brilho e volume, mídia tocando e a lista de notificações.
+- **Tema**: de onde vêm as cores e os ícones, o tema do COSMIC ou a extensão de tema.
+
+Na primeira vez, o que nunca foi escolhido aqui é lido da configuração do applet do
+upstream (`io.github.DrakRosmann.CosmicExtAppletQuickSettings`), sem escrever nela: quem
+troca um pelo outro leva os blocos, a ordem e as escolhas.
+
 ## Instalar
 
 Pela COSMIC Store (Flatpak), que funciona em qualquer distribuição, ou a partir do código:
 
 ```sh
 ./install.sh            # instala em ~/.local
+```
+
+Sem o `deps.sh` (com o Rust e as bibliotecas já instalados):
+
+```sh
+cargo build --release
+install -Dm0755 target/release/meowsystem-quick-settings ~/.local/bin/meowsystem-quick-settings
+sed "s|@bindir@|$HOME/.local/bin|" data/io.github.meowsystem.AjustesRapidos.desktop.in \
+  > ~/.local/share/applications/io.github.meowsystem.AjustesRapidos.desktop
+install -Dm0644 data/icons/scalable/apps/io.github.meowsystem.AjustesRapidos.svg \
+  ~/.local/share/icons/hicolor/scalable/apps/io.github.meowsystem.AjustesRapidos.svg
 ```
 
 Pelo código, funciona no Fedora, no Debian e derivados (Ubuntu, Pop!_OS, Mint…) e no Arch e
@@ -134,7 +167,7 @@ sandbox, ele pergunta ao sistema quem as usa a cada 5 segundos.
 
 O applet fala português, inglês e francês, conforme o idioma do sistema.
 
-Depois adicione **Configurações rápidas** em Configurações › Área de trabalho › Painel ›
+Depois adicione **Ajustes rápidos** em Configurações › Área de trabalho › Painel ›
 Applets. Ele não substitui os applets de rede, som, Bluetooth e bateria; dá para tirá-los
 se ficar repetido.
 
@@ -164,5 +197,23 @@ se ficar repetido.
 | Telas, escala | `cosmic-randr` |
 | Brilho de monitores externos | `ddcutil` (DDC/CI) |
 
-O COSMIC 1.8 não tem luz noturna, por isso não há esse bloco. Ícones que o tema Cosmic
-não tem (os de perfil de energia, por exemplo) vêm do Adwaita.
+O COSMIC 1.8 não tem luz noturna, por isso não há esse bloco. Os ícones vêm do tema de
+ícones em uso, com os que ele herda; os que nenhum deles tem (os de perfil de energia, no
+tema Cosmic) vêm do Adwaita.
+
+## Tema
+
+Sem nada, cores e ícones são os do tema do COSMIC. Um theme pack pode pôr por cima um
+arquivo `tema.conf` em `~/.config/meowsystem/extensoes/io.github.meowsystem.AjustesRapidos/`
+(ou no caminho da variável `MEOWSYSTEM_TEMA`):
+
+```ini
+# cores só em #rrggbb ou #rrggbbaa
+acento = #cba6f7
+fundo = #1e1e2e
+tinta = #cdd6f4
+icone.wifi = network-wireless-symbolic
+```
+
+Arquivo que falta, linha que não se entende e cor inválida nunca derrubam o applet: o que
+não vale é pulado, com aviso no log. As chaves estão em [INTEGRACAO.md](INTEGRACAO.md).
