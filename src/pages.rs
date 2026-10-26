@@ -14,6 +14,7 @@ use cosmic::{
 use crate::{
     services,
     widgets::{Level, inherit_colors},
+    ajustes::Opcao,
     app::{App, Dnd, Message, Page},
     bar_spacing::BarSpacing,
     media::Control,
@@ -554,8 +555,8 @@ impl App {
                     padded_control(
                         widget::row::with_children(vec![
                             widget::text::body(t.show_percentage).width(Length::Fill).into(),
-                            widget::toggler(self.show_percentage)
-                                .on_toggle(|_| Message::ToggleShowPercentage)
+                            widget::toggler(self.opcao(Opcao::Percentage))
+                                .on_toggle(|_| Message::ToggleOpcao(Opcao::Percentage))
                                 .into(),
                         ])
                         .align_y(Alignment::Center),
@@ -932,7 +933,7 @@ impl App {
                 let dragged = self.drag.is_some_and(|d| d.index == index && d.moved);
                 let selected = self.selected_tile == Some(index) || dragged;
                 let state = self.tile_state(placed.tile);
-                let icon_name = state.as_ref().map_or(placed.tile.icon(), |s| s.icon);
+                let icon_name = state.as_ref().map_or_else(|| self.tile_icon(placed.tile, placed.tile.icon()), |s| s.icon);
                 let mut content = widget::row::with_capacity(2)
                     .push(widget::icon::icon(icon(icon_name)).size(20))
                     .spacing(10)
@@ -987,6 +988,7 @@ impl App {
 
         let mut column = widget::column::with_capacity(8)
             .push(header)
+            .push(section(t.sec_tiles))
             .push(widget::text::caption(t.edit_hint).class(theme::Text::Custom(dimmed)))
             .push(shown)
             .spacing(spacing.space_s);
@@ -1039,7 +1041,7 @@ impl App {
                 .into_iter()
                 .map(|tile| {
                     let chip = button::custom(
-                        widget::container(widget::icon::icon(icon(tile.icon())).size(20))
+                        widget::container(widget::icon::icon(icon(self.tile_icon(tile, tile.icon()))).size(20))
                             .center(Length::Fill),
                     )
                     .width(Length::Fixed(52.0))
@@ -1076,16 +1078,57 @@ impl App {
             column = column.push(grid(chips, 104.0));
         }
 
-        column = column.push(
+        let toggle = |opcao: Opcao| {
             widget::row::with_children(vec![
-                widget::text::body(t.show_active).width(Length::Fill).into(),
-                widget::toggler(self.show_active)
-                    .on_toggle(|_| Message::ToggleShowActive)
+                widget::text::body(opcao.name()).width(Length::Fill).into(),
+                widget::toggler(self.opcao(opcao))
+                    .on_toggle(move |_| Message::ToggleOpcao(opcao))
                     .into(),
             ])
             .padding([0, spacing.space_xxs])
-            .align_y(Alignment::Center),
-        );
+            .align_y(Alignment::Center)
+        };
+
+        column = column.push(section(t.sec_bar));
+        for opcao in Opcao::BAR {
+            column = column.push(toggle(opcao));
+        }
+        // Which tiles, when on, put their icon on the panel.
+        if self.opcao(Opcao::ActiveTiles) {
+            let chips = Tile::ALL
+                .into_iter()
+                .filter(|tile| *tile != Tile::Wifi && tile.available())
+                .map(|tile| {
+                    let shown = !self.bar_hidden.iter().any(|id| id == tile.id());
+                    let chip: Element<'_, Message> = button::custom(
+                        widget::row::with_children(vec![
+                            widget::icon::icon(icon(self.tile_icon(tile, tile.icon()))).size(16).into(),
+                            widget::text::caption(tile.name())
+                                .ellipsize(iced::core::text::Ellipsize::End(
+                                    iced::core::text::EllipsizeHeightLimit::Lines(1),
+                                ))
+                                .into(),
+                        ])
+                        .spacing(spacing.space_xxs)
+                        .align_y(Alignment::Center),
+                    )
+                    .padding([6, 10])
+                    .width(Length::Fill)
+                    .class(chip_class(shown))
+                    .on_press(Message::ToggleBarTile(tile))
+                    .into();
+                    (chip, 1)
+                })
+                .collect();
+            column = column.push(
+                widget::column::with_children(vec![
+                    widget::text::body(t.bar_tiles).into(),
+                    grid(chips, 180.0),
+                ])
+                .spacing(spacing.space_xs)
+                .padding([0, spacing.space_xxs]),
+            );
+        }
 
         // Further apart on a big screen.
         let choices = BarSpacing::ALL.map(|choice| -> Element<'_, Message> {
@@ -1115,6 +1158,30 @@ impl App {
             .spacing(spacing.space_xs)
             .padding([0, spacing.space_xxs]),
         );
+
+        column = column.push(section(t.sec_popup));
+        for opcao in Opcao::POPUP {
+            column = column.push(toggle(opcao));
+        }
+
+        // Where the colors and icons come from; the theme pack edits the file.
+        column = column.push(section(t.sec_theme));
+        let source = match &self.tema.origem {
+            Some(path) if !self.tema.vazio() => {
+                let mut text = format!("{}: {}", t.theme_file, path.display());
+                if self.tema.ignoradas > 0 {
+                    text.push_str(&format!(" ({} {})", self.tema.ignoradas, t.theme_ignored));
+                }
+                text
+            }
+            _ => t.theme_cosmic.to_owned(),
+        };
+        column = column.push(
+            widget::text::caption(source)
+                .class(theme::Text::Custom(dimmed))
+                .width(Length::Fill),
+        );
+
         column = column.push(
             widget::row::with_children(vec![
                 widget::space::horizontal().into(),
@@ -1143,17 +1210,24 @@ impl App {
         let spacing = theme::spacing();
         let mut sections = vec![self.header()];
         sections.extend(self.privacy_banner());
-        sections.extend([self.sliders(), self.tiles()]);
-        sections.extend(self.media_card());
+        if self.opcao(Opcao::Sliders) {
+            sections.push(self.sliders());
+        }
+        sections.push(self.tiles());
+        if self.opcao(Opcao::Media) {
+            sections.extend(self.media_card());
+        }
         let controls = panel(
             widget::column::with_children(sections)
                 .spacing(spacing.space_s)
                 .padding(spacing.space_s),
         );
         // As tall as the popup's limits let it be, from the screen's height.
-        widget::column::with_children(vec![controls, panel(self.notifications_panel())])
-            .spacing(PANEL_GAP)
-            .into()
+        let mut panels = vec![controls];
+        if self.opcao(Opcao::NotificationList) {
+            panels.push(panel(self.notifications_panel()));
+        }
+        widget::column::with_children(panels).spacing(PANEL_GAP).into()
     }
 
     /// Who is using the camera or the microphone.
@@ -1683,6 +1757,7 @@ impl App {
         Tile::ALL
             .into_iter()
             .filter(|tile| *tile != Tile::Wifi)
+            .filter(|tile| !self.bar_hidden.iter().any(|id| id == tile.id()))
             .filter_map(|tile| self.tile_state(tile))
             .filter(|state| state.on)
             .map(|state| {
@@ -1695,7 +1770,18 @@ impl App {
             .collect()
     }
 
-    fn tile_state(&self, tile: Tile) -> Option<TileState> {
+    /// A tile's icon: the theme extension's, else the one given.
+    pub(crate) fn tile_icon(&self, tile: Tile, icon: &'static str) -> &'static str {
+        self.tema.icone(tile.id()).map_or(icon, crate::tema::intern)
+    }
+
+    pub(crate) fn tile_state(&self, tile: Tile) -> Option<TileState> {
+        let mut state = self.tile_state_cosmic(tile)?;
+        state.icon = self.tile_icon(tile, state.icon);
+        Some(state)
+    }
+
+    fn tile_state_cosmic(&self, tile: Tile) -> Option<TileState> {
         let t = strings();
         Some(match tile {
             Tile::Wifi => {

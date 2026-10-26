@@ -14,7 +14,9 @@ use cosmic::{
 use zbus::zvariant::OwnedObjectPath;
 
 use crate::{
+    ajustes::{self, Opcao},
     pages,
+    tema::Tema,
     audio::{self, Mixer, Privacy},
     bar_spacing::BarSpacing,
     i18n::strings,
@@ -23,7 +25,6 @@ use crate::{
     notifications::{self, Notification},
     services::{
         self, Battery, Bluetooth, DARK_MODE, DO_NOT_DISTURB, Joined, Network, PowerProfiles,
-        HIDE_ACTIVE, SHOW_PERCENTAGE,
         Display, Peripheral, Sink, Update, Volume, WifiNetworks,
     },
     tiles::{Placed, Tile, icon, symbolic},
@@ -114,8 +115,10 @@ pub enum Message {
     Output(Option<String>, Option<i32>),
     /// A window's new size: the panel button's, for the popup to line up with.
     Resized(window::Id, iced::Size),
-    ToggleShowPercentage,
-    ToggleShowActive,
+    /// Show or hide something on the panel or in the popup.
+    ToggleOpcao(Opcao),
+    /// Whether a tile's icon goes on the panel when it's on.
+    ToggleBarTile(Tile),
     SettingsChanged,
     Inhibited(Option<u32>),
     WifiNetworks(Option<WifiNetworks>),
@@ -254,8 +257,12 @@ pub struct App {
     pub(crate) power: Option<PowerProfiles>,
     pub(crate) do_not_disturb: bool,
     pub(crate) dark_mode: bool,
-    pub(crate) show_percentage: bool,
-    pub(crate) show_active: bool,
+    /// By `Opcao::index`.
+    pub(crate) opcoes: [bool; Opcao::ALL.len()],
+    /// The tiles whose icon stays off the panel, by id.
+    pub(crate) bar_hidden: Vec<String>,
+    /// The theme pack's extension, read when the popup opens.
+    pub(crate) tema: Tema,
     /// Held while keeping the computer awake.
     pub(crate) inhibit: Option<u32>,
     pub(crate) touchpad: Option<services::Touchpad>,
@@ -273,6 +280,31 @@ pub struct App {
 }
 
 impl App {
+    pub(crate) fn opcao(&self, opcao: Opcao) -> bool {
+        self.opcoes[opcao.index()]
+    }
+
+    /// The extension's colors over COSMIC's theme; without any, COSMIC's
+    /// own, as it was before one was put on.
+    fn aplicar_tema(&self, dark: bool, antes: bool) -> app::Task<Message> {
+        match self.tema.cosmic(dark) {
+            Some(theme) => cosmic::command::set_theme(theme),
+            None if antes => cosmic::command::set_theme(self.core.system_theme().clone()),
+            None => Task::none(),
+        }
+    }
+
+    /// Reads the extension again: the theme pack may have changed it.
+    fn reler_tema(&mut self) -> app::Task<Message> {
+        let novo = Tema::load();
+        if novo == self.tema {
+            return Task::none();
+        }
+        let antes = self.tema.cosmic(true).is_some();
+        self.tema = novo;
+        self.aplicar_tema(cosmic::theme::active().cosmic().is_dark, antes)
+    }
+
     pub(crate) fn high_contrast(&self) -> bool {
         self.core.system_theme().cosmic().is_high_contrast
     }
@@ -517,8 +549,9 @@ impl cosmic::Application for App {
             do_not_disturb: DO_NOT_DISTURB.get(),
             dark_mode: DARK_MODE.get(),
             tiling_config: services::tiling_config(),
-            show_percentage: SHOW_PERCENTAGE.get(),
-            show_active: !HIDE_ACTIVE.get(),
+            opcoes: ajustes::opcoes(),
+            bar_hidden: ajustes::get(ajustes::BAR_HIDDEN_TILES).unwrap_or_default(),
+            tema: Tema::load(),
             notifications: notifications::load(),
             dnd_until: services::dnd_until(),
             touchpad: services::touchpad(),
@@ -538,7 +571,8 @@ impl cosmic::Application for App {
             }),
             None => Task::none(),
         };
-        (app, task)
+        let tema = app.aplicar_tema(cosmic::theme::active().cosmic().is_dark, false);
+        (app, Task::batch([task, tema]))
     }
 
     fn core(&self) -> &app::Core {
@@ -565,7 +599,8 @@ impl cosmic::Application for App {
                 let id = window::Id::unique();
                 self.popup = Some(id);
                 self.page = Some(Page::Main);
-                return cosmic::surface::surface_task(cosmic::surface::action::app_popup(
+                let tema = self.reler_tema();
+                let open = cosmic::surface::surface_task(cosmic::surface::action::app_popup(
                     |_: &Self| Default::default(),
                     move |app: &mut Self| {
                         let mut settings =
@@ -580,6 +615,7 @@ impl cosmic::Application for App {
                     },
                     None,
                 ));
+                return Task::batch([tema, open]);
             }
             Message::Preview(page) => {
                 let open = self.update(Message::TogglePopup);
@@ -851,13 +887,19 @@ impl cosmic::Application for App {
                 self.touchpad = services::touchpad();
                 self.hot_edge = services::hot_edge();
             }
-            Message::ToggleShowActive => {
-                self.show_active = !self.show_active;
-                HIDE_ACTIVE.set(!self.show_active);
+            Message::ToggleOpcao(opcao) => {
+                let shown = !self.opcao(opcao);
+                self.opcoes[opcao.index()] = shown;
+                opcao.save(shown);
             }
-            Message::ToggleShowPercentage => {
-                self.show_percentage = !self.show_percentage;
-                SHOW_PERCENTAGE.set(self.show_percentage);
+            Message::ToggleBarTile(tile) => {
+                let id = tile.id().to_owned();
+                if let Some(at) = self.bar_hidden.iter().position(|t| *t == id) {
+                    self.bar_hidden.remove(at);
+                } else {
+                    self.bar_hidden.push(id);
+                }
+                ajustes::set(ajustes::BAR_HIDDEN_TILES, &self.bar_hidden);
             }
             Message::Sinks(sinks) => self.sinks = sinks,
             Message::SetSink(name) => {
@@ -1346,13 +1388,15 @@ impl cosmic::Application for App {
         let applet = &self.core.applet;
         let size = applet.suggested_size(true).0;
         let (major, minor) = applet.suggested_padding(true);
+        // The theme pack's ink for the panel's icons, else the panel's text.
+        let tinta = self.tema.cor("tinta").map(crate::tema::Cor::iced);
         let colored = |name: &str, color: Option<fn(&cosmic::Theme) -> iced::Color>| -> Element<'_, Message> {
             widget::icon::icon(icon(name))
                 .size(size)
                 .class(theme::Svg::Custom(std::rc::Rc::new(move |theme| {
                     iced::widget::svg::Style {
                         color: Some(color.map_or_else(
-                            || theme.cosmic().background(theme.transparent).on.into(),
+                            || tinta.unwrap_or_else(|| theme.cosmic().background(theme.transparent).on.into()),
                             |color| color(theme),
                         )),
                     }
@@ -1391,7 +1435,8 @@ impl cosmic::Application for App {
         let mut icons: Vec<Element<'_, Message>> = Vec::with_capacity(10);
         // Who is listening or watching, in the colors phones use.
         let privacy = &self.privacy;
-        if !privacy.camera.is_empty() {
+        let show_privacy = self.opcao(Opcao::Privacy);
+        if show_privacy && !privacy.camera.is_empty() {
             let green: fn(&cosmic::Theme) -> iced::Color =
                 |theme| theme.cosmic().success_color().into();
             icons.push(tip(
@@ -1399,7 +1444,7 @@ impl cosmic::Application for App {
                 format!("{} · {}", privacy.camera.join(", "), t.using_camera),
             ));
         }
-        if !privacy.microphone.is_empty() {
+        if show_privacy && !privacy.microphone.is_empty() {
             let orange: fn(&cosmic::Theme) -> iced::Color =
                 |theme| theme.cosmic().warning_color().into();
             icons.push(tip(
@@ -1408,7 +1453,7 @@ impl cosmic::Application for App {
             ));
         }
         // Notifications: a bell, lit with how many are new.
-        if !self.notifications.is_empty() {
+        if self.opcao(Opcao::Notifications) && !self.notifications.is_empty() {
             let new = self.new_count();
             if new == 0 {
                 icons.push(tip(
@@ -1427,7 +1472,7 @@ impl cosmic::Application for App {
                 ));
             }
         }
-        if self.show_active {
+        if self.opcao(Opcao::ActiveTiles) {
             for (name, title) in self.active_tiles() {
                 icons.push(tip(panel_icon(name), title));
             }
@@ -1437,8 +1482,10 @@ impl cosmic::Application for App {
             None if self.airplane_mode() => t.airplane_mode.to_owned(),
             None => t.disconnected.to_owned(),
         };
-        icons.push(tip(panel_icon(self.network_icon()), network));
-        if let Some(volume) = &self.volume {
+        if self.opcao(Opcao::Network) {
+            icons.push(tip(panel_icon(self.network_icon()), network));
+        }
+        if let Some(volume) = self.volume.as_ref().filter(|_| self.opcao(Opcao::Volume)) {
             let text = if volume.muted {
                 format!("{}: {}", t.volume, t.muted)
             } else {
@@ -1453,7 +1500,7 @@ impl cosmic::Application for App {
             icons.push(tip(area.into(), text));
         }
         // Each mouse, keyboard, headset… with its charge.
-        for peripheral in &self.peripherals {
+        for peripheral in self.peripherals.iter().filter(|_| self.opcao(Opcao::Peripherals)) {
             icons.push(tip(
                 with_text(
                     panel_icon(&peripheral.icon),
@@ -1465,9 +1512,9 @@ impl cosmic::Application for App {
         }
         // The computer's battery last, by the screen's edge; scrolling on it
         // sets the screen's brightness.
-        if let Some(battery) = &self.battery {
+        if let Some(battery) = self.battery.as_ref().filter(|_| self.opcao(Opcao::Battery)) {
             let icon = panel_icon(&symbolic(&battery.icon));
-            let content = if self.show_percentage {
+            let content = if self.opcao(Opcao::Percentage) {
                 with_text(icon, format!("{:.0}%", battery.percentage), false)
             } else {
                 icon
@@ -1533,6 +1580,30 @@ impl cosmic::Application for App {
         )
             .limits(popup_limits(self.max_height()))
             .into()
+    }
+
+    fn system_theme_update(
+        &mut self,
+        _keys: &[&'static str],
+        new_theme: &cosmic::cosmic_theme::Theme,
+    ) -> app::Task<Message> {
+        // A custom theme leaves COSMIC's changes out: put ours over the new one.
+        self.aplicar_tema(new_theme.is_dark, false)
+    }
+
+    fn system_theme_mode_update(
+        &mut self,
+        _keys: &[&'static str],
+        mode: &cosmic::cosmic_theme::ThemeMode,
+    ) -> app::Task<Message> {
+        // Only a panel that follows the system's mode changes with it.
+        let follows = std::env::var("COSMIC_PANEL_BACKGROUND")
+            .map_or(true, |bg| bg.is_empty() || bg == "ThemeDefault");
+        if follows {
+            self.aplicar_tema(mode.is_dark, false)
+        } else {
+            Task::none()
+        }
     }
 
     fn on_close_requested(&self, id: window::Id) -> Option<Message> {

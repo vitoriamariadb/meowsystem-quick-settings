@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+mod ajustes;
 mod app;
 mod audio;
 mod bar_spacing;
@@ -10,6 +11,7 @@ mod media;
 mod notifications;
 mod pages;
 mod services;
+mod tema;
 mod tiles;
 mod transition;
 mod widgets;
