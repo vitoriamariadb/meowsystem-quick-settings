@@ -1318,23 +1318,12 @@ pub async fn allow_idle(cookie: u32) -> zbus::Result<()> {
 
 /// Which tiles show, in order, by id.
 pub fn tiles() -> Option<Vec<String>> {
-    Config::new(crate::APP_ID, 1)
-        .and_then(|c| c.get::<Vec<String>>("tiles"))
-        .ok()
+    crate::ajustes::get("tiles")
 }
 
 pub fn set_tiles(tiles: &[String]) {
-    if let Err(err) = Config::new(crate::APP_ID, 1).and_then(|c| c.set("tiles", tiles)) {
-        tracing::warn!("cannot save tiles: {err}");
-    }
+    crate::ajustes::set("tiles", tiles);
 }
-
-/// Whether the bar shows the computer's battery percentage.
-pub const SHOW_PERCENTAGE: Setting = Setting {
-    config: crate::APP_ID,
-    version: 1,
-    key: "show_battery_percentage",
-};
 
 /// Fires when COSMIC settings the tiles show change: do not disturb, the
 /// theme mode, tiling.
@@ -1447,18 +1436,11 @@ pub fn set_touchpad(enabled: bool) {
 
 /// When do not disturb ends by itself, in seconds since the epoch; 0 never.
 pub fn dnd_until() -> Option<i64> {
-    Config::new(crate::APP_ID, 1)
-        .and_then(|c| c.get::<i64>("do_not_disturb_until"))
-        .ok()
-        .filter(|t| *t > 0)
+    crate::ajustes::get::<i64>("do_not_disturb_until").filter(|t| *t > 0)
 }
 
 pub fn set_dnd_until(until: Option<i64>) {
-    let result = Config::new(crate::APP_ID, 1)
-        .and_then(|c| c.set("do_not_disturb_until", until.unwrap_or(0)));
-    if let Err(err) = result {
-        tracing::warn!("cannot save when do not disturb ends: {err}");
-    }
+    crate::ajustes::set("do_not_disturb_until", until.unwrap_or(0));
 }
 
 /// The Hot Edge extension (cosmic-ext-hot-edge): its daemon, which makes the
@@ -1498,13 +1480,6 @@ pub fn set_hot_edge(enabled: bool) {
         crate::host::spawn(HOT_EDGE_DAEMON, &[]);
     }
 }
-
-/// Whether the bar leaves out the icons of the tiles that are on.
-pub const HIDE_ACTIVE: Setting = Setting {
-    config: crate::APP_ID,
-    version: 1,
-    key: "hide_active_tiles",
-};
 
 /// A COSMIC setting, read and written like cosmic-settings does.
 pub struct Setting {

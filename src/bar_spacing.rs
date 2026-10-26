@@ -3,8 +3,6 @@
 //! How far apart the icons on the panel are: close, as on a laptop, or
 //! further apart on a big desktop screen.
 
-use cosmic::cosmic_config::{Config, ConfigGet, ConfigSet};
-
 use crate::i18n::strings;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -52,18 +50,12 @@ impl BarSpacing {
 
     /// The one picked, from the configuration.
     pub fn load() -> BarSpacing {
-        Config::new(crate::APP_ID, 1)
-            .and_then(|c| c.get::<String>("bar_spacing"))
-            .ok()
+        crate::ajustes::get::<String>("bar_spacing")
             .and_then(|id| BarSpacing::from_id(&id))
             .unwrap_or_default()
     }
 
     pub fn save(self) {
-        if let Err(err) =
-            Config::new(crate::APP_ID, 1).and_then(|c| c.set("bar_spacing", self.id()))
-        {
-            tracing::warn!("cannot save the panel's spacing: {err}");
-        }
+        crate::ajustes::set("bar_spacing", self.id());
     }
 }
