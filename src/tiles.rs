@@ -345,10 +345,22 @@ pub fn edit_class(selected: bool) -> theme::Button {
     }
 }
 
+/// Where the icon theme in use, with what it inherits, has an icon.
+pub(crate) fn themed(name: &str) -> Option<std::path::PathBuf> {
+    let mut named = widget::icon::from_name(name.to_owned());
+    named.fallback = None;
+    named.path()
+}
+
 /// A symbolic icon by name. COSMIC's icon theme lacks some GNOME names, like
-/// the power profiles'; those come from Adwaita's files.
+/// the power profiles'; those come from Adwaita's files, when the theme in
+/// use doesn't have them.
 pub fn icon(name: &str) -> widget::icon::Handle {
     use std::{collections::HashMap, path::PathBuf, sync::Mutex};
+    // A theme pack's own file, from its extension.
+    if name.starts_with('/') {
+        return widget::icon::from_path(PathBuf::from(name)).symbolic(true);
+    }
     static FOUND: Mutex<Option<HashMap<String, Option<PathBuf>>>> = Mutex::new(None);
 
     // The system's icons, and in a Flatpak sandbox where it shows them.
@@ -370,7 +382,7 @@ pub fn icon(name: &str) -> widget::icon::Handle {
         .unwrap()
         .get_or_insert_default()
         .entry(name.to_owned())
-        .or_insert_with(|| find("Cosmic").map_or_else(|| find("Adwaita"), |_| None))
+        .or_insert_with(|| themed(name).map_or_else(|| find("Adwaita"), |_| None))
         .clone();
     match adwaita {
         Some(path) => widget::icon::from_path(path).symbolic(true),
@@ -496,5 +508,14 @@ fn tile_class(on: bool) -> theme::Button {
         disabled: Box::new(move |theme| style(false, theme)),
         hovered: Box::new(move |_, theme| style(true, theme)),
         pressed: Box::new(move |_, theme| style(true, theme)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn icone_que_nao_existe_nao_vira_caminho() {
+        assert_eq!(super::themed("meow-icone-que-nao-existe-symbolic"), None);
+        let _ = super::icon("meow-icone-que-nao-existe-symbolic");
     }
 }
