@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! How far apart the icons on the panel are: close, as on a laptop, or
-//! further apart on a big desktop screen.
+//! How far apart the icons on the panel are. The smallest is the distance
+//! between two applets next to each other, so the icons read like the
+//! neighbours'; the others leave more air on a big desktop screen.
 
 use crate::i18n::strings;
 
@@ -38,13 +39,13 @@ impl BarSpacing {
         }
     }
 
-    /// Between the icons, from the theme's spacing.
-    pub fn gap(self) -> u16 {
-        let spacing = cosmic::theme::spacing();
+    /// Between the icons, from the padding the panel gives each applet:
+    /// two applets side by side are that padding twice apart.
+    pub fn gap(self, padding: u16) -> u16 {
         match self {
-            BarSpacing::Small => spacing.space_xxs,
-            BarSpacing::Medium => spacing.space_xs,
-            BarSpacing::Large => spacing.space_s,
+            BarSpacing::Small => padding.saturating_mul(2),
+            BarSpacing::Medium => padding.saturating_mul(3),
+            BarSpacing::Large => padding.saturating_mul(4),
         }
     }
 
@@ -57,5 +58,18 @@ impl BarSpacing {
 
     pub fn save(self) {
         crate::ajustes::set("bar_spacing", self.id());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_smallest_gap_is_the_one_between_two_applets() {
+        assert_eq!(BarSpacing::Small.gap(8), 16);
+        assert!(BarSpacing::Small.gap(8) < BarSpacing::Medium.gap(8));
+        assert!(BarSpacing::Medium.gap(8) < BarSpacing::Large.gap(8));
+        assert_eq!(BarSpacing::default(), BarSpacing::Small);
     }
 }

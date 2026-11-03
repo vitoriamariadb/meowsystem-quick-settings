@@ -1537,12 +1537,12 @@ impl cosmic::Application for App {
         }
         let icons: Element<'_, Message> = if horizontal {
             widget::row::with_children(icons)
-                .spacing(self.bar_spacing.gap())
+                .spacing(self.bar_spacing.gap(major))
                 .align_y(Alignment::Center)
                 .into()
         } else {
             widget::column::with_children(icons)
-                .spacing(self.bar_spacing.gap())
+                .spacing(self.bar_spacing.gap(major))
                 .align_x(Alignment::Center)
                 .into()
         };
