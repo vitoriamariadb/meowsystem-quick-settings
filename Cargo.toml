@@ -1,13 +1,13 @@
 [package]
 name = "meowsystem-quick-settings"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 license = "GPL-3.0-only"
 description = "Quick settings applet for the COSMIC panel, like the macOS Control Center"
 
 [dependencies]
-cosmic-settings-a11y-manager-subscription = { git = "https://github.com/pop-os/cosmic-settings", rev = "ae5c750" }
-cosmic-settings-accessibility-subscription = { git = "https://github.com/pop-os/cosmic-settings", rev = "ae5c750" }
+cosmic-settings-a11y-manager-subscription = { git = "https://github.com/pop-os/cosmic-settings", rev = "5892138" }
+cosmic-settings-accessibility-subscription = { git = "https://github.com/pop-os/cosmic-settings", rev = "5892138" }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 futures = "0.3"
 libc = "0.2"
@@ -33,10 +33,6 @@ opt-level = 3
 panic = "abort"
 lto = "thin"
 
-# Same pins as cosmic-applets epoch-1.8.0, to match the installed panel.
+# Same patch as cosmic-applets, to match the installed panel.
 [patch."https://github.com/smithay/client-toolkit.git"]
 sctk = { package = "smithay-client-toolkit", version = "0.20.0" }
-
-[patch."https://github.com/pop-os/cosmic-protocols"]
-cosmic-protocols = { git = "https://github.com/pop-os/cosmic-protocols//", rev = "32283d7" }
-cosmic-client-toolkit = { git = "https://github.com/pop-os/cosmic-protocols//", rev = "32283d7" }

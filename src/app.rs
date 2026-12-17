@@ -175,7 +175,7 @@ pub enum Message {
     /// Scrolling over the volume or battery icon, in steps.
     ScrollVolume(f32),
     ScrollBrightness(f32),
-    Surface(cosmic::surface::Action),
+    Surface(cosmic::surface::Action<Message>),
     Suspend,
     Restart,
     LogOut,
@@ -1330,7 +1330,7 @@ impl cosmic::Application for App {
                 }
             }
             Message::Surface(action) => {
-                return cosmic::task::message(cosmic::Action::Cosmic(cosmic::app::Action::Surface(action)));
+                return cosmic::surface::surface_task(action);
             }
             Message::None => {}
         }
